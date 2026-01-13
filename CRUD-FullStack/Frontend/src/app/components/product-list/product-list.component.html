@@ -1,0 +1,90 @@
+<!-- src/app/components/product-list/product-list.component.html -->
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h5 class="mb-0">Lista de Productos</h5>
+    <button class="btn btn-primary btn-sm" (click)="onNew()">
+      <i class="fas fa-plus"></i> Nuevo
+    </button>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Descripción</th>
+            <th class="text-end">Precio</th>
+            <th class="text-center">Stock</th>
+            <th class="text-center">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let producto of productos">
+            <td>{{ producto.nombre }}</td>
+            <td>{{ producto.descripcion | slice:0:50 }}{{ producto.descripcion.length > 50 ? '...' : '' }}</td>
+            <td class="text-end">{{ producto.precio | currency:'USD':'symbol':'1.2-2' }}</td>
+            <td class="text-center">
+              <span class="badge" [ngClass]="producto.stock > 10 ? 'bg-success' : 'bg-warning'">
+                {{ producto.stock }}
+              </span>
+            </td>
+            <td class="text-center">
+              <button class="btn btn-sm btn-outline-primary" (click)="onSelect(producto)">
+                <i class="fas fa-edit"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger" (click)="onDelete(producto.id)">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="productos.length === 0">
+            <td colspan="5" class="text-center text-muted py-3">
+              No hay productos registrados
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+
+<app-product-form 
+  *ngIf="isEditing" 
+  [producto]="selectedProduct"
+  (save)="onSave($event)"
+  (cancel)="onCancel()">
+</app-product-form>
+
+<!--<div class="mb-3">
+  <button class="btn btn-primary" (click)="onNew()">Nuevo Producto</button>
+</div>-->
+
+<!--<div class="table-responsive">
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Descripción</th>
+        <th>Precio</th>
+        <th>Stock</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let producto of productos">
+        <td>{{ producto.nombre }}</td>
+        <td>{{ producto.descripcion | slice:0:50 }}{{ producto.descripcion.length > 50 ? '...' : '' }}</td>
+        <td>{{ producto.precio | currency }}</td>
+        <td>{{ producto.stock }}</td>
+        <td>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-primary" (click)="onSelect(producto)">Editar</button>
+            <button class="btn btn-outline-danger" (click)="onDelete(producto.id)">Eliminar</button>
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>-->

@@ -1,0 +1,1345 @@
+PASO 1 crear la estructura de archivos y carpetas en powershell
+
+# Create the main project directory
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack"
+
+# Create Backend structure
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Backend\CRUD.API\Controllers"
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Backend\CRUD.API\Models\DTOs"
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Backend\CRUD.API\Data"
+
+# Create Frontend structure
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Frontend\src\app\components"
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Frontend\src\app\models"
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Frontend\src\app\services"
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Frontend\src\assets"
+
+# Create Database structure
+New-Item -ItemType Directory -Force -Path "CRUD-FullStack\Database\Scripts"
+
+
+PASO 2*****: Set Up the Backend
+1. Create .NET Solution and API Project
+
+
+# Navigate to Backend directory
+cd Backend
+
+# Create solution and API project
+dotnet new sln -n CRUD.FullStack
+dotnet new webapi -n CRUD.API -f net8.0 --no-https
+dotnet sln add CRUD.API/CRUD.API.csproj
+
+# Add required NuGet packages
+cd CRUD.API
+dotnet add package Microsoft.EntityFrameworkCore.SqlServer
+dotnet add package Microsoft.EntityFrameworkCore.Tools
+dotnet add package Swashbuckle.AspNetCore
+dotnet add package Microsoft.AspNetCore.Cors
+dotnet add package FluentValidation.AspNetCore
+
+
+PASO 3
+
+1. First, let's create the SQL script file:
+
+@"
+-- Database/Scripts/SetupDatabase.sql
+IF EXISTS (SELECT name FROM sys.databases WHERE name = 'CRUDDemoDB')
+BEGIN
+    ALTER DATABASE CRUDDemoDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE CRUDDemoDB;
+    PRINT 'Base de datos anterior eliminada.';
+END
+GO
+
+CREATE DATABASE CRUDDemoDB;
+GO
+
+USE CRUDDemoDB;
+GO
+
+-- Create Productos table
+CREATE TABLE Productos (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    Nombre NVARCHAR(100) NOT NULL,
+    Descripcion NVARCHAR(500) NOT NULL,
+    Precio DECIMAL(18,2) NOT NULL CHECK (Precio > 0),
+    Stock INT NOT NULL CHECK (Stock >= 0),
+    FechaCreacion DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    FechaActualizacion DATETIME2 NULL,
+    Activo BIT NOT NULL DEFAULT 1
+);
+GO
+
+-- Insert sample data
+INSERT INTO Productos (Nombre, Descripcion, Precio, Stock) VALUES
+('Laptop HP EliteBook 840 G9', 'Laptop empresarial Intel Core i7, 16GB RAM, 512GB SSD', 1299.99, 25),
+('Mouse Logitech MX Master 3', 'Mouse inalámbrico avanzado para productividad', 99.99, 50),
+('Teclado Mecánico Keychron K8', 'Teclado Bluetooth/USB con switches Gateron Brown', 89.99, 30);
+GO
+"@ | Out-File -FilePath "..\..\Database\Scripts\SetupDatabase.sql" -Encoding utf8
+
+*****************************
+2. Then, to execute this SQL script, you can use sqlcmd. First, make sure you have SQL Server installed and the sqlcmd utility is available. 
+Then run:
+
+sqlcmd -S .\SQLEXPRESS -i "..\..\Database\Scripts\SetupDatabase.sql" -o "..\..\Database\Scripts\SetupDatabase_Output.txt"
+
+******
+
+
+3. First, let's create the Models directory and the Producto.cs file:
+
+3.1 Create Model and DTO Classes
+
+# Create the Models directory if it doesn't exist
+New-Item -ItemType Directory -Force -Path "Models"
+
+# Create Producto.cs
+@"
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CRUD.API.Models
+{
+    [Table(""Productos"")]
+    public class Producto
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = ""El nombre es requerido"")]
+        [StringLength(100, ErrorMessage = ""El nombre no puede exceder 100 caracteres"")]
+        public string Nombre { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = ""La descripción es requerida"")]
+        [StringLength(500, ErrorMessage = ""La descripción no puede exceder 500 caracteres"")]
+        public string Descripcion { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = ""El precio es requerido"")]
+        [Range(0.01, 10000, ErrorMessage = ""El precio debe estar entre 0.01 y 10000"")]
+        [Column(TypeName = ""decimal(18,2)"")]
+        public decimal Precio { get; set; }
+
+        [Required(ErrorMessage = ""El stock es requerido"")]
+        [Range(0, 1000, ErrorMessage = ""El stock debe estar entre 0 y 1000"")]
+        public int Stock { get; set; }
+
+        public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+        public DateTime? FechaActualizacion { get; set; }
+        public bool Activo { get; set; } = true;
+    }
+}
+"@ | Out-File -FilePath "Models\Producto.cs" -Encoding utf8
+
+# Create the DTOs directory
+New-Item -ItemType Directory -Force -Path "Models\DTOs"
+
+# Create ProductoDTO.cs
+@"
+namespace CRUD.API.Models.DTOs
+{
+    public class ProductoDTO
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string Descripcion { get; set; } = string.Empty;
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+        public DateTime FechaCreacion { get; set; }
+        public DateTime? FechaActualizacion { get; set; }
+    }
+
+    public class CreateProductoDTO
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string Descripcion { get; set; } = string.Empty;
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+    }
+
+    public class UpdateProductoDTO
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string Descripcion { get; set; } = string.Empty;
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+    }
+}
+"@ | Out-File -FilePath "Models\DTOs\ProductoDTO.cs" -Encoding utf8
+
+
+4. Create DbContext
+
+# Create the Data directory if it doesn't exist
+New-Item -ItemType Directory -Force -Path "Data"
+
+# Create AppDbContext.cs
+@"
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Models;
+
+namespace CRUD.API.Data
+{
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+        public DbSet<Producto> Productos { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Producto>(entity =>
+            {
+                entity.HasIndex(p => p.Nombre)
+                      .IsUnique()
+                      .HasFilter(""[Activo] = 1"");
+
+                entity.Property(p => p.Nombre).IsRequired().HasMaxLength(100);
+                entity.Property(p => p.Descripcion).IsRequired().HasMaxLength(500);
+                entity.Property(p => p.Precio).HasColumnType(""decimal(18,2)"").IsRequired();
+                entity.Property(p => p.FechaCreacion).HasDefaultValueSql(""GETUTCDATE()"");
+                entity.Property(p => p.Activo).HasDefaultValue(true);
+            });
+        }
+    }
+}
+"@ | Out-File -FilePath "Data\AppDbContext.cs" -Encoding utf8
+
+
+5. Create the Controller
+
+
+# Create the Controllers directory if it doesn't exist
+New-Item -ItemType Directory -Force -Path "Controllers"
+
+# Create ProductosController.cs
+@"
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Data;
+using CRUD.API.Models;
+using CRUD.API.Models.DTOs;
+
+namespace CRUD.API.Controllers
+{
+    [Route(""api/[controller]"")]
+    [ApiController]
+    public class ProductosController : ControllerBase
+    {
+        private readonly AppDbContext _context;
+
+        public ProductosController(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<ProductoDTO>>> GetProductos()
+        {
+            return await _context.Productos
+                .Where(p => p.Activo)
+                .Select(p => new ProductoDTO
+                {
+                    Id = p.Id,
+                    Nombre = p.Nombre,
+                    Descripcion = p.Descripcion,
+                    Precio = p.Precio,
+                    Stock = p.Stock,
+                    FechaCreacion = p.FechaCreacion,
+                    FechaActualizacion = p.FechaActualizacion
+                })
+                .ToListAsync();
+        }
+
+        [HttpGet(""{id}"")]
+        public async Task<ActionResult<ProductoDTO>> GetProducto(int id)
+        {
+            var producto = await _context.Productos
+                .Where(p => p.Id == id && p.Activo)
+                .Select(p => new ProductoDTO
+                {
+                    Id = p.Id,
+                    Nombre = p.Nombre,
+                    Descripcion = p.Descripcion,
+                    Precio = p.Precio,
+                    Stock = p.Stock,
+                    FechaCreacion = p.FechaCreacion,
+                    FechaActualizacion = p.FechaActualizacion
+                })
+                .FirstOrDefaultAsync();
+
+            if (producto == null) return NotFound();
+
+            return producto;
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<ProductoDTO>> CreateProducto(CreateProductoDTO createDto)
+        {
+            var producto = new Producto
+            {
+                Nombre = createDto.Nombre,
+                Descripcion = createDto.Descripcion,
+                Precio = createDto.Precio,
+                Stock = createDto.Stock
+            };
+
+            _context.Productos.Add(producto);
+            await _context.SaveChangesAsync();
+
+            var productoDto = new ProductoDTO
+            {
+                Id = producto.Id,
+                Nombre = producto.Nombre,
+                Descripcion = producto.Descripcion,
+                Precio = producto.Precio,
+                Stock = producto.Stock,
+                FechaCreacion = producto.FechaCreacion
+            };
+
+            return CreatedAtAction(nameof(GetProducto), new { id = producto.Id }, productoDto);
+        }
+
+        [HttpPut(""{id}"")]
+        public async Task<IActionResult> UpdateProducto(int id, UpdateProductoDTO updateDto)
+        {
+            var producto = await _context.Productos.FindAsync(id);
+            if (producto == null || !producto.Activo) return NotFound();
+
+            producto.Nombre = updateDto.Nombre;
+            producto.Descripcion = updateDto.Descripcion;
+            producto.Precio = updateDto.Precio;
+            producto.Stock = updateDto.Stock;
+            producto.FechaActualizacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
+        [HttpDelete(""{id}"")]
+        public async Task<IActionResult> DeleteProducto(int id)
+        {
+            var producto = await _context.Productos.FindAsync(id);
+            if (producto == null || !producto.Activo) return NotFound();
+
+            producto.Activo = false;
+            producto.FechaActualizacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+    }
+}
+"@ | Out-File -FilePath "Controllers\ProductosController.cs" -Encoding utf8
+
+
+6. Update Program.cs
+
+
+@"
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Data;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add services to the container.
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc(""v1"", new() { Title = ""CRUD API"", Version = ""v1"" });
+});
+
+// Add CORS
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(""AllowAngularApp"",
+        builder => builder.WithOrigins(""http://localhost:4200"")
+                         .AllowAnyHeader()
+                         .AllowAnyMethod());
+});
+
+// Add DbContext
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString(""DefaultConnection"")));
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseHttpsRedirection();
+app.UseCors(""AllowAngularApp"");
+app.UseAuthorization();
+app.MapControllers();
+
+// Apply migrations and seed data
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var context = services.GetRequiredService<AppDbContext>();
+    context.Database.EnsureCreated();
+}
+
+app.Run();
+"@ | Out-File -FilePath "Program.cs" -Encoding utf8
+
+Luego:
+
+Add your database connection string to appsettings.json
+Install the required NuGet packages if you haven't already:
+
+dotnet add package Microsoft.EntityFrameworkCore
+dotnet add package Microsoft.EntityFrameworkCore.SqlServer
+dotnet add package Microsoft.EntityFrameworkCore.Design
+dotnet add package Swashbuckle.AspNetCore
+dotnet add package Microsoft.AspNetCore.Cors
+
+7. Update appsettings.json
+
+
+@"
+{
+  ""ConnectionStrings"": {
+    ""DefaultConnection"": ""Server=(localdb)\\MSSQLLocalDB;Database=CRUDDemoDB;Trusted_Connection=True;TrustServerCertificate=True;""
+  },
+  ""Logging"": {
+    ""LogLevel"": {
+      ""Default"": ""Information"",
+      ""Microsoft.AspNetCore"": ""Warning""
+    }
+  },
+  ""AllowedHosts"": ""*""
+}
+"@ | Out-File -FilePath "appsettings.json" -Encoding utf8
+
+Next Steps:
+Make sure you have SQL Server LocalDB installed
+Install the required NuGet packages if you haven't already:
+
+dotnet add package Microsoft.EntityFrameworkCore
+dotnet add package Microsoft.EntityFrameworkCore.SqlServer
+dotnet add package Microsoft.EntityFrameworkCore.Design
+dotnet add package Swashbuckle.AspNetCore
+dotnet add package Microsoft.AspNetCore.Cors
+
+Step 3: Set Up the Frontend (Angular)
+1. Create Angular Application
+
+# Navigate to project root
+cd ../../Frontend
+
+# Create new Angular app
+ng new frontend --directory . --routing true --style scss --skip-git true --minimal true
+
+# Install required packages
+
+npm install -g npm@latest
+npm cache clean --force
+npm install bootstrap@5.3.2 @ng-bootstrap/ng-bootstrap@15.1.2 @fortawesome/fontawesome-free@6.4.2 --legacy-peer-deps
+
+
+2. Update Angular Configuration
+
+
+Pasos para ejecutar:
+Copia todo el bloque de código .
+Pégualo en tu terminal de PowerShell.
+Presiona Enter.
+
+este:
+
+@"
+import { NgModule } from '@angular/core';
+import { BrowserModule } from '@angular/platform-browser';
+import { HttpClientModule } from '@angular/common/http';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
+
+import { AppComponent } from './app.component';
+import { ProductListComponent } from './components/product-list/product-list.component';
+import { ProductFormComponent } from './components/product-form/product-form.component';
+
+@NgModule({
+  declarations: [
+    AppComponent,
+    ProductListComponent,
+    ProductFormComponent
+  ],
+  imports: [
+    BrowserModule,
+    HttpClientModule,
+    FormsModule,
+    ReactiveFormsModule
+  ],
+  providers: [],
+  bootstrap: [AppComponent]
+})
+export class AppModule { }
+"@ | Out-File -FilePath "src/app/app.module.ts" -Encoding utf8
+
+
+Notas importantes:
+Asegúrate de que los directorios src/app/components/product-list y src/app/components/product-form existan antes de crear los componentes.
+Si los directorios no existen, puedes crearlos con:
+
+mkdir -Force src/app/components/product-list
+mkdir -Force src/app/components/product-form
+
+
+3. Create Models
+
+# Crear el directorio models si no existe
+New-Item -ItemType Directory -Force -Path "src/app/models"
+
+# Crear el archivo product.model.ts
+@"
+export interface Producto {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  stock: number;
+  fechaCreacion: Date;
+  fechaActualizacion?: Date;
+}
+
+export interface CreateProductoDTO {
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  stock: number;
+}
+
+export interface UpdateProductoDTO {
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  stock: number;
+}
+"@ | Out-File -FilePath "src/app/models/product.model.ts" -Encoding utf8
+
+
+Instrucciones:
+Copia todo el bloque de código anterior.
+Pégualo en tu terminal de PowerShell.
+Presiona Enter.
+El archivo se creará en: src/app/models/product.model.ts
+
+
+4. Create Services
+
+# Crear el directorio services si no existe
+New-Item -ItemType Directory -Force -Path "src/app/services"
+
+# Crear el archivo producto.service.ts
+@"
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { Producto, CreateProductoDTO, UpdateProductoDTO } from '../models/product.model';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class ProductoService {
+  private apiUrl = 'https://localhost:7293/api/productos';
+
+  constructor(private http: HttpClient) { }
+
+  getAll(): Observable<Producto[]> {
+    return this.http.get<Producto[]>(this.apiUrl);
+  }
+
+  getById(id: number): Observable<Producto> {
+    return this.http.get<Producto>(`\${this.apiUrl}/\${id}`);
+  }
+
+  create(dto: CreateProductoDTO): Observable<Producto> {
+    return this.http.post<Producto>(this.apiUrl, dto);
+  }
+
+  update(id: number, dto: UpdateProductoDTO): Observable<void> {
+    return this.http.put<void>(\`\${this.apiUrl}/\${id}\`, dto);
+  }
+
+  delete(id: number): Observable<void> {
+    return this.http.delete<void>(\`\${this.apiUrl}/\${id}\`);
+  }
+}
+"@ | Out-File -FilePath "src/app/services/producto.service.ts" -Encoding utf8
+
+Instrucciones:
+Copia todo el bloque de código anterior
+Pégualo en tu terminal de PowerShell
+Presiona Enter
+El archivo se creará en: src/app/services/producto.service.ts
+
+Notas importantes:
+Asegúrate de que la URL de la API (apiUrl) coincida con la URL de tu API de backend
+Los backticks (`) en las cadenas de plantilla se han escapado correctamente para PowerShell
+El archivo utiliza las interfaces que creamos anteriormente en product.model.ts
+
+5. Create Components
+
+# Crear directorios para los componentes
+New-Item -ItemType Directory -Force -Path "src/app/components/product-list"
+New-Item -ItemType Directory -Force -Path "src/app/components/product-form"
+
+Ahora, crearemos los archivos uno por uno:
+
+1. ProductList Component TypeScript
+
+@"
+import { Component, OnInit } from '@angular/core';
+import { Producto, ProductoService } from '../../services/producto.service';
+
+@Component({
+  selector: 'app-product-list',
+  templateUrl: './product-list.component.html',
+  styleUrls: ['./product-list.component.scss']
+})
+export class ProductListComponent implements OnInit {
+  productos: Producto[] = [];
+  selectedProduct: Producto | null = null;
+  isEditing = false;
+
+  constructor(private productoService: ProductoService) { }
+
+  ngOnInit(): void {
+    this.loadProducts();
+  }
+
+  loadProducts(): void {
+    this.productoService.getAll().subscribe(
+      data => this.productos = data,
+      error => console.error('Error loading products', error)
+    );
+  }
+
+  onSelect(producto: Producto): void {
+    this.selectedProduct = { ...producto };
+    this.isEditing = true;
+  }
+
+  onNew(): void {
+    this.selectedProduct = {
+      id: 0,
+      nombre: '',
+      descripcion: '',
+      precio: 0,
+      stock: 0,
+      fechaCreacion: new Date()
+    };
+    this.isEditing = true;
+  }
+
+  onDelete(id: number): void {
+    if (confirm('¿Estás seguro de eliminar este producto?')) {
+      this.productoService.delete(id).subscribe(
+        () => {
+          this.productos = this.productos.filter(p => p.id !== id);
+          this.selectedProduct = null;
+        },
+        error => console.error('Error deleting product', error)
+      );
+    }
+  }
+
+  onSave(producto: Producto): void {
+    if (producto.id) {
+      const { id, ...dto } = producto;
+      this.productoService.update(id, dto).subscribe(
+        () => {
+          this.loadProducts();
+          this.isEditing = false;
+          this.selectedProduct = null;
+        },
+        error => console.error('Error updating product', error)
+      );
+    } else {
+      this.productoService.create(producto).subscribe(
+        () => {
+          this.loadProducts();
+          this.isEditing = false;
+          this.selectedProduct = null;
+        },
+        error => console.error('Error creating product', error)
+      );
+    }
+  }
+
+  onCancel(): void {
+    this.isEditing = false;
+    this.selectedProduct = null;
+  }
+}
+"@ | Out-File -FilePath "src/app/components/product-list/product-list.component.ts" -Encoding utf8
+
+6. Update App Component
+
+@"
+import { Component } from '@angular/core';
+import { Producto } from './models/product.model';
+
+@Component({
+  selector: 'app-root',
+  template: \`
+    <div class="container mt-4">
+      <h1 class="mb-4">Sistema de Gestión de Productos</h1>
+
+      <div class="row">
+        <div class="col-md-8">
+          <app-product-list></app-product-list>
+        </div>
+        <div class="col-md-4">
+          <div class="card">
+            <div class="card-header">
+              {{ isEditing ? 'Editar Producto' : 'Nuevo Producto' }}
+            </div>
+            <div class="card-body">
+              <app-product-form
+                *ngIf="isEditing"
+                [producto]="selectedProduct"
+                (save)="onSave($event)"
+                (cancel)="onCancel()">
+              </app-product-form>
+              <div *ngIf="!isEditing" class="text-center text-muted py-4">
+                <i class="fas fa-box-open fa-3x mb-3"></i>
+                <p>Selecciona un producto para editar o crea uno nuevo</p>
+                <button class="btn btn-primary" (click)="onNew()">
+                  <i class="fas fa-plus"></i> Nuevo Producto
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  \`,
+  styles: [\`
+    .card {
+      margin-bottom: 1rem;
+      box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    }
+    .card-header {
+      background-color: #f8f9fa;
+      font-weight: 500;
+    }
+  \`]
+})
+export class AppComponent {
+  selectedProduct: Producto | null = null;
+  isEditing = false;
+
+  onNew(): void {
+    this.selectedProduct = {
+      id: 0,
+      nombre: '',
+      descripcion: '',
+      precio: 0,
+      stock: 0,
+      fechaCreacion: new Date()
+    };
+    this.isEditing = true;
+  }
+
+  onSave(producto: Producto): void {
+    this.isEditing = false;
+    this.selectedProduct = null;
+  }
+
+  onCancel(): void {
+    this.isEditing = false;
+    this.selectedProduct = null;
+  }
+}
+"@ | Out-File -FilePath "src/app/app.component.ts" -Encoding utf8
+
+Cambios realizados:
+Agregué la importación de Producto desde el modelo
+Aseguré que las plantillas de cadena usen comillas invertidas escapadas (`)
+Mejoré el tipado de selectedProduct para que sea de tipo Producto | null
+Actualicé el método onNew() para inicializar un nuevo producto correctamente
+
+
+7. Update Styles
+
+@"
+/* Importar Bootstrap */
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import '@fortawesome/fontawesome-free/css/all.min.css';
+
+/* Estilos globales */
+body {
+  background-color: #f5f5f5;
+  padding: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Estilos para la tabla */
+.table {
+  background-color: white;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  
+  th {
+    background-color: #f8f9fa;
+    font-weight: 500;
+    border-top: none;
+  }
+  
+  td {
+    vertical-align: middle;
+  }
+}
+
+/* Estilos para botones */
+.btn {
+  &-sm {
+    margin-right: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.875rem;
+  }
+  
+  i {
+    margin-right: 0.25rem;
+  }
+}
+
+/* Tarjetas */
+.card {
+  border: none;
+  border-radius: 0.5rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  
+  &-header {
+    background-color: #f8f9fa;
+    font-weight: 500;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.125);
+  }
+  
+  &-body {
+    padding: 1.25rem;
+  }
+}
+
+/* Formularios */
+.form-control {
+  &:focus {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+  }
+}
+
+/* Badges */
+.badge {
+  font-weight: 500;
+  padding: 0.35em 0.65em;
+  
+  &-success {
+    background-color: #198754;
+  }
+  
+  &-warning {
+    background-color: #ffc107;
+    color: #212529;
+  }
+}
+
+/* Utilidades */
+.cursor-pointer {
+  cursor: pointer;
+}
+
+.text-muted {
+  color: #6c757d !important;
+}
+"@ | Out-File -FilePath "src/styles.scss" -Encoding utf8
+
+Asegúrate de que angular.json tenga la configuración correcta para los estilos:
+
+"styles": [
+  "node_modules/bootstrap/dist/css/bootstrap.min.css",
+  "node_modules/@fortawesome/fontawesome-free/css/all.min.css",
+  "src/styles.scss"
+]
+
+
+3. Run the Frontend
+
+# Navigate to the frontend directory
+cd ../../Frontend
+
+# Install dependencies and start the development server
+npm install
+ng serve
+
+
+NOTA: SI NO FUNCIONA
+
+Parece que hay problemas de sintaxis en los archivos C#. 
+Vamos a corregirlos uno por uno. Primero, revisemos el archivo Producto.cs:
+
+@"
+using System;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CRUD.API.Models
+{
+    public class Producto
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(100, ErrorMessage = "El nombre no puede exceder los 100 caracteres")]
+        public string Nombre { get; set; }
+
+        [StringLength(500, ErrorMessage = "La descripción no puede exceder los 500 caracteres")]
+        public string Descripcion { get; set; }
+
+        [Required(ErrorMessage = "El precio es obligatorio")]
+        [Range(0.01, 1000000, ErrorMessage = "El precio debe ser mayor que 0")]
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal Precio { get; set; }
+
+        [Required(ErrorMessage = "El stock es obligatorio")]
+        [Range(0, int.MaxValue, ErrorMessage = "El stock no puede ser negativo")]
+        public int Stock { get; set; }
+
+        [Required]
+        public bool Activo { get; set; } = true;
+
+        [Required]
+        [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+        public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+
+        public DateTime? FechaActualizacion { get; set; }
+    }
+}
+"@ | Out-File -FilePath "CRUD.API/Models/Producto.cs" -Encoding utf8
+
+
+**************************************
+Ahora, corrijamos el AppDbContext.cs:
+
+@"
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Models;
+
+namespace CRUD.API.Data
+{
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        {
+        }
+
+        public DbSet<Producto> Productos { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Producto>(entity =>
+            {
+                entity.HasIndex(p => p.Nombre).IsUnique();
+                entity.Property(p => p.Precio).HasColumnType("decimal(18,2)");
+                entity.Property(p => p.FechaCreacion).HasDefaultValueSql("GETUTCDATE()");
+            });
+        }
+    }
+}
+"@ | Out-File -FilePath "CRUD.API/Data/AppDbContext.cs" -Encoding utf8
+
+
+Por último, corrijamos el Program.cs:
+
+@"
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Data;
+using Microsoft.OpenApi.Models;
+using System;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add services to the container.
+builder.Services.AddControllers();
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "CRUD API", Version = "v1" });
+});
+
+// Add CORS
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAll",
+        builder =>
+        {
+            builder.AllowAnyOrigin()
+                   .AllowAnyMethod()
+                   .AllowAnyHeader();
+        });
+});
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "CRUD API v1"));
+}
+
+app.UseHttpsRedirection();
+app.UseCors("AllowAll");
+app.UseAuthorization();
+app.MapControllers();
+
+// Create database on startup
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        var context = services.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred creating the DB.");
+    }
+}
+
+app.Run();
+"@ | Out-File -FilePath "CRUD.API/Program.cs" -Encoding utf8
+
+
+Siguientes pasos:
+Asegúrate de que el archivo appsettings.json tenga la cadena de conexión correcta:
+
+@"
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=(localdb)\\mssqllocaldb;Database=CRUDDb;Trusted_Connection=True;MultipleActiveResultSets=true"
+  },
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+"@ | Out-File -FilePath "CRUD.API/appsettings.json" -Encoding utf8
+
+
+Voy a ayudarte a corregir el controlador ProductosController.cs. Los errores indican problemas de sintaxis, especialmente con los atributos 
+de ruta y los parámetros de los métodos. Aquí está la versión corregida:
+
+@"
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using CRUD.API.Data;
+using CRUD.API.Models;
+using CRUD.API.Models.DTOs;
+
+namespace CRUD.API.Controllers
+{
+    [Route(""api/[controller]"")]
+    [ApiController]
+    public class ProductosController : ControllerBase
+    {
+        private readonly AppDbContext _context;
+
+        public ProductosController(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        // GET: api/Productos
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<ProductoDTO>>> GetProductos()
+        {
+            return await _context.Productos
+                .Where(p => p.Activo)
+                .Select(p => new ProductoDTO
+                {
+                    Id = p.Id,
+                    Nombre = p.Nombre,
+                    Descripcion = p.Descripcion,
+                    Precio = p.Precio,
+                    Stock = p.Stock,
+                    FechaCreacion = p.FechaCreacion
+                })
+                .ToListAsync();
+        }
+
+        // GET: api/Productos/5
+        [HttpGet(""{id}"")]
+        public async Task<ActionResult<ProductoDTO>> GetProducto(int id)
+        {
+            var producto = await _context.Productos
+                .Where(p => p.Id == id && p.Activo)
+                .Select(p => new ProductoDTO
+                {
+                    Id = p.Id,
+                    Nombre = p.Nombre,
+                    Descripcion = p.Descripcion,
+                    Precio = p.Precio,
+                    Stock = p.Stock,
+                    FechaCreacion = p.FechaCreacion
+                })
+                .FirstOrDefaultAsync();
+
+            if (producto == null)
+            {
+                return NotFound();
+            }
+
+            return producto;
+        }
+
+        // PUT: api/Productos/5
+        [HttpPut(""{id}"")]
+        public async Task<IActionResult> PutProducto(int id, UpdateProductoDTO productoDTO)
+        {
+            if (id != productoDTO.Id)
+            {
+                return BadRequest();
+            }
+
+            var producto = await _context.Productos.FindAsync(id);
+            if (producto == null || !producto.Activo)
+            {
+                return NotFound();
+            }
+
+            producto.Nombre = productoDTO.Nombre;
+            producto.Descripcion = productoDTO.Descripcion;
+            producto.Precio = productoDTO.Precio;
+            producto.Stock = productoDTO.Stock;
+            producto.FechaActualizacion = DateTime.UtcNow;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!ProductoExists(id))
+                {
+                    return NotFound();
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            return NoContent();
+        }
+
+        // POST: api/Productos
+        [HttpPost]
+        public async Task<ActionResult<ProductoDTO>> PostProducto(CreateProductoDTO productoDTO)
+        {
+            var producto = new Producto
+            {
+                Nombre = productoDTO.Nombre,
+                Descripcion = productoDTO.Descripcion,
+                Precio = productoDTO.Precio,
+                Stock = productoDTO.Stock,
+                Activo = true,
+                FechaCreacion = DateTime.UtcNow
+            };
+
+            _context.Productos.Add(producto);
+            await _context.SaveChangesAsync();
+
+            var result = new ProductoDTO
+            {
+                Id = producto.Id,
+                Nombre = producto.Nombre,
+                Descripcion = producto.Descripcion,
+                Precio = producto.Precio,
+                Stock = producto.Stock,
+                FechaCreacion = producto.FechaCreacion
+            };
+
+            return CreatedAtAction(nameof(GetProducto), new { id = producto.Id }, result);
+        }
+
+        // DELETE: api/Productos/5
+        [HttpDelete(""{id}"")]
+        public async Task<IActionResult> DeleteProducto(int id)
+        {
+            var producto = await _context.Productos.FindAsync(id);
+            if (producto == null || !producto.Activo)
+            {
+                return NotFound();
+            }
+
+            // Soft delete
+            producto.Activo = false;
+            producto.FechaActualizacion = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
+        private bool ProductoExists(int id)
+        {
+            return _context.Productos.Any(e => e.Id == id && e.Activo);
+        }
+    }
+}
+"@ | Out-File -FilePath "CRUD.API/Controllers/ProductosController.cs" -Encoding utf8
+
+*****
+Asegúrate de que los DTOs (ProductoDTO, CreateProductoDTO, UpdateProductoDTO) 
+estén correctamente definidos. Si no los tienes, puedes crearlos así:
+
+@"
+namespace CRUD.API.Models.DTOs
+{
+    public class ProductoDTO
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; }
+        public string Descripcion { get; set; }
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+        public DateTime FechaCreacion { get; set; }
+    }
+
+    public class CreateProductoDTO
+    {
+        public string Nombre { get; set; }
+        public string Descripcion { get; set; }
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+    }
+
+    public class UpdateProductoDTO
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; }
+        public string Descripcion { get; set; }
+        public decimal Precio { get; set; }
+        public int Stock { get; set; }
+    }
+}
+"@ | Out-File -FilePath "CRUD.API/Models/DTOs/ProductoDTO.cs" -Encoding utf8
+
+
+C:\Users\Luis\Desktop\proyecto_csharp\CRUD-FullStack\Backend\CRUD.API\Models\DTOs\ProductoDTO.cs
+
+public required string Nombre { get; set; }
+public required string Descripcion { get; set; }
+
+********
+
+cd CRUD.API
+
+dotnet ef migrations add InitialCreate
+dotnet ef database update
+
+dotnet build
+dotnet run
+
+********RESUMEN 
+
+2. Iniciar el backend
+powershell
+# Navegar al directorio del backend
+Set-Location -Path "CRUD-FullStack\Backend\CRUD.API"
+# Restaurar paquetes, compilar y ejecutar
+dotnet restore
+dotnet build
+dotnet run
+3. Iniciar el frontend (en una nueva ventana de PowerShell)
+powershell
+# Navegar al directorio del frontend
+Set-Location -Path "CRUD-FullStack\Frontend"
+# Instalar dependencias e iniciar
+npm install
+
+ó
+
+El error se debe a un conflicto de versiones. Estás usando Angular 20.3.16, pero ng-bootstrap/ng-bootstrap@15.1.2 es compatible con Angular 16. Vamos a instalar la versión de ng-bootstrap que sea compatible con Angular 20.
+
+Ejecuta este comando para instalar la versión correcta:
+
+powershell
+npm install @ng-bootstrap/ng-bootstrap@16.0.0
+Si aún hay problemas, intenta limpiar la caché de npm y forzar la instalación:
+
+powershell
+npm cache clean --force
+
+
+# Run in PowerShell as Administrator
+npm config delete proxy
+npm config delete https-proxy
+npm config set registry https://registry.npmjs.org/
+npm config set fetch-retry-mintimeout 20000
+npm config set fetch-retry-maxtimeout 120000
+
+# Clean up
+Remove-Item -Recurse -Force node_modules
+Remove-Item package-lock.json
+
+# Clear npm cache
+npm cache clean --force
+
+# Install dependencies
+npm install
+
+# Update Angular
+ng update @angular/core@17 @angular/cli@17 --allow-dirty --force
+
+# Start the development server
+$env:NODE_OPTIONS="--no-deprecation"
+ng GetRequiredService
+
+
+--sin borrar cache:
+
+cd C:\Users\Luis\Desktop\proyecto_csharp\CRUD-FullStack\Frontend
+Remove-Item -Recurse -Force node_modules
+Remove-Item package-lock.json
+npm cache clean --force
+npm install
+ng serve
+
+--con cache
+
+Remove-Item -Recurse -Force node_modules
+Remove-Item package-lock.json
+npm cache clean --force
+npm install
+ng serve
